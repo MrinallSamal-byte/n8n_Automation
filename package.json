@@ -1,0 +1,38 @@
+{
+  "name": "digitalocean-automation-platform",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "npm@9.2.0",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev:api\" \"npm run dev:worker\" \"npm run dev:web\"",
+    "dev:web": "npm run dev --workspace @automation-platform/web",
+    "dev:api": "npm run dev --workspace @automation-platform/api",
+    "dev:worker": "npm run dev --workspace @automation-platform/worker",
+    "build": "npm run build --workspace @automation-platform/shared && npm run db:generate && npm run build --workspace @automation-platform/db && npm run build --workspace @automation-platform/workflow-engine && npm run build --workspace @automation-platform/mcp && npm run build --workspace @automation-platform/integrations && npm run build --workspace @automation-platform/agents && npm run build --workspace @automation-platform/api && npm run build --workspace @automation-platform/worker && npm run build --workspace @automation-platform/web",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:generate": "npm run db:generate --workspace @automation-platform/db",
+    "db:migrate": "npm run db:migrate --workspace @automation-platform/db",
+    "db:deploy": "npm run db:deploy --workspace @automation-platform/db",
+    "db:seed": "npm run db:seed --workspace @automation-platform/db"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.1",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitest/coverage-v8": "^2.1.8",
+    "concurrently": "^9.1.0",
+    "supertest": "^7.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

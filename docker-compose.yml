@@ -1,0 +1,83 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: automation
+      POSTGRES_PASSWORD: automation
+      POSTGRES_DB: automation
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    ports:
+      - "6379:6379"
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: minio123
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    env_file:
+      - .env.example
+    environment:
+      DATABASE_URL: postgresql://automation:automation@postgres:5432/automation?schema=public
+      REDIS_URL: redis://valkey:6379
+      STORAGE_ENDPOINT: http://minio:9000
+      APP_ORIGIN: http://localhost:3000
+      INTERNAL_WEB_BASE_URL: http://web:3000
+    depends_on:
+      - postgres
+      - valkey
+      - minio
+    ports:
+      - "4000:4000"
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    env_file:
+      - .env.example
+    environment:
+      DATABASE_URL: postgresql://automation:automation@postgres:5432/automation?schema=public
+      REDIS_URL: redis://valkey:6379
+      STORAGE_ENDPOINT: http://minio:9000
+      APP_ORIGIN: http://localhost:3000
+      INTERNAL_WEB_BASE_URL: http://web:3000
+    depends_on:
+      - postgres
+      - valkey
+      - minio
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    env_file:
+      - .env.example
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: http://api:4000
+    depends_on:
+      - api
+    ports:
+      - "3000:3000"
+
+volumes:
+  postgres_data:
+  minio_data:

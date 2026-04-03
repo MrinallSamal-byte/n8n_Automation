@@ -1,0 +1,727 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum WorkspaceRole {
+  owner
+  admin
+  member
+  viewer
+}
+
+enum MessageRole {
+  user
+  assistant
+  system
+}
+
+enum ClarificationStatus {
+  open
+  answered
+  dismissed
+}
+
+enum AgentName {
+  intake
+  clarifier
+  planner
+  integration
+  builder
+  critic
+  executor
+  memory
+}
+
+enum AgentRunStatus {
+  queued
+  running
+  waiting
+  completed
+  failed
+  cancelled
+}
+
+enum WorkflowRuntimeMode {
+  native
+  n8n
+  hybrid
+}
+
+enum ExecutionStatus {
+  queued
+  running
+  waiting
+  succeeded
+  failed
+  cancelled
+}
+
+enum ApprovalStatus {
+  pending
+  approved
+  rejected
+  expired
+}
+
+enum IntegrationKind {
+  n8n
+  mcp
+  generic
+  webhook
+  email
+  storage
+  database
+}
+
+enum IntegrationAuthMethod {
+  api_key
+  oauth2
+  session_token
+  basic_auth
+  none
+}
+
+enum IntegrationStatus {
+  connected
+  attention_required
+  expired
+  disabled
+  disconnected
+}
+
+enum TriggerType {
+  manual
+  schedule
+  webhook
+  event
+}
+
+enum AutomationLinkMode {
+  webhook
+  schedule_dependency
+  parent_child
+  subworkflow
+  shared_memory
+  shared_credentials
+}
+
+enum NotificationChannel {
+  email
+  in_app
+  webhook
+}
+
+enum ExportFormat {
+  json
+  yaml
+  n8n_workflow
+  bundle
+}
+
+model User {
+  id                  String                @id @default(uuid())
+  email               String                @unique
+  passwordHash        String
+  name                String
+  status              String                @default("active")
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+  memberships         WorkspaceMembership[]
+  conversations       Conversation[]
+  messages            UserMessage[]
+  clarificationAnswers ClarificationAnswer[]
+  automationSpecs     AutomationSpec[]
+  workflowVersions    WorkflowVersion[]     @relation("VersionAuthor")
+  approvalsRequested  Approval[]            @relation("ApprovalRequestedBy")
+  approvalsReviewed   Approval[]            @relation("ApprovalReviewedBy")
+  integrations        IntegrationInstance[]
+  oauthConnections    OAuthConnection[]
+  auditLogs           AuditLog[]
+  notifications       Notification[]
+  executions          Execution[]           @relation("ExecutionRequestedBy")
+  schedules           Schedule[]
+  exports             Export[]
+}
+
+model Workspace {
+  id                  String                 @id @default(uuid())
+  name                String
+  slug                String                 @unique
+  quotaConfig         Json?
+  guardrailConfig     Json?
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+  memberships         WorkspaceMembership[]
+  projects            Project[]
+  conversations       Conversation[]
+  clarifications      ClarificationRequest[]
+  agentRuns           AgentRun[]
+  automationSpecs     AutomationSpec[]
+  automationLinks     AutomationLink[]
+  executions          Execution[]
+  approvals           Approval[]
+  integrations        IntegrationInstance[]
+  credentials         IntegrationCredential[]
+  oauthConnections    OAuthConnection[]
+  secretsMetadata     SecretMetadata[]
+  memoryItems         MemoryItem[]
+  auditLogs           AuditLog[]
+  modelUsage          ModelUsage[]
+  notifications       Notification[]
+  webhooks            Webhook[]
+  schedules           Schedule[]
+  exports             Export[]
+}
+
+model WorkspaceMembership {
+  id          String        @id @default(uuid())
+  workspaceId String
+  userId      String
+  role        WorkspaceRole
+  createdAt   DateTime      @default(now())
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+}
+
+model Project {
+  id              String           @id @default(uuid())
+  workspaceId     String
+  name            String
+  description     String?
+  archivedAt      DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  workspace       Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversations   Conversation[]
+  automationSpecs AutomationSpec[]
+  agentRuns       AgentRun[]
+  executions      Execution[]
+  memoryItems     MemoryItem[]
+}
+
+model Conversation {
+  id            String        @id @default(uuid())
+  workspaceId   String
+  projectId     String
+  userId        String
+  title         String
+  status        String        @default("active")
+  metadata      Json?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  workspace     Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project       Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages      UserMessage[]
+  agentRuns     AgentRun[]
+  clarifications ClarificationRequest[]
+  automationSpecs AutomationSpec[]
+}
+
+model UserMessage {
+  id              String       @id @default(uuid())
+  conversationId  String
+  userId          String?
+  role            MessageRole
+  content         String
+  redactedContent String?
+  createdAt       DateTime     @default(now())
+  conversation    Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user            User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+}
+
+model ClarificationRequest {
+  id                String               @id @default(uuid())
+  workspaceId       String
+  conversationId    String?
+  automationSpecId  String
+  createdByAgentRunId String?
+  fieldKey          String
+  question          String
+  urgency           String               @default("blocking")
+  status            ClarificationStatus  @default(open)
+  createdAt         DateTime             @default(now())
+  answeredAt        DateTime?
+  workspace         Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversation      Conversation?        @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  automationSpec    AutomationSpec       @relation(fields: [automationSpecId], references: [id], onDelete: Cascade)
+  createdByAgentRun AgentRun?            @relation(fields: [createdByAgentRunId], references: [id], onDelete: SetNull)
+  answers           ClarificationAnswer[]
+}
+
+model ClarificationAnswer {
+  id                     String               @id @default(uuid())
+  clarificationRequestId String
+  answeredByUserId       String
+  answer                 String
+  createdAt              DateTime             @default(now())
+  clarificationRequest   ClarificationRequest @relation(fields: [clarificationRequestId], references: [id], onDelete: Cascade)
+  answeredByUser         User                 @relation(fields: [answeredByUserId], references: [id], onDelete: Cascade)
+}
+
+model AgentRun {
+  id               String         @id @default(uuid())
+  workspaceId      String
+  projectId        String?
+  automationSpecId String?
+  conversationId   String?
+  executionId      String?
+  agentName        AgentName
+  modelName        String
+  status           AgentRunStatus @default(queued)
+  input            Json
+  output           Json?
+  outputSummary    String?
+  budgetUsd        Decimal        @default(0)
+  costUsd          Decimal        @default(0)
+  startedAt        DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime       @default(now())
+  workspace        Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project          Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  automationSpec   AutomationSpec? @relation(fields: [automationSpecId], references: [id], onDelete: SetNull)
+  conversation     Conversation?  @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  execution        Execution?     @relation(fields: [executionId], references: [id], onDelete: SetNull)
+  steps            AgentStep[]
+  clarifications   ClarificationRequest[]
+  modelUsage       ModelUsage[]
+}
+
+model AgentStep {
+  id           String         @id @default(uuid())
+  agentRunId   String
+  stepIndex    Int
+  kind         String
+  status       AgentRunStatus @default(queued)
+  summary      String
+  input        Json?
+  output       Json?
+  createdAt    DateTime       @default(now())
+  startedAt    DateTime?
+  completedAt  DateTime?
+  agentRun     AgentRun       @relation(fields: [agentRunId], references: [id], onDelete: Cascade)
+
+  @@unique([agentRunId, stepIndex])
+}
+
+model AutomationSpec {
+  id               String            @id @default(uuid())
+  workspaceId      String
+  projectId        String
+  conversationId   String?
+  createdByUserId  String
+  currentVersionId String?           @unique
+  name             String
+  description      String?
+  sourcePrompt     String
+  status           String            @default("draft")
+  runtimeMode      WorkflowRuntimeMode @default(native)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  workspace        Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project          Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  conversation     Conversation?     @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  createdByUser    User              @relation(fields: [createdByUserId], references: [id], onDelete: Cascade)
+  currentVersion   WorkflowVersion?  @relation("CurrentVersion", fields: [currentVersionId], references: [id], onDelete: SetNull)
+  clarifications   ClarificationRequest[]
+  blueprints       WorkflowBlueprint[]
+  versions         WorkflowVersion[] @relation("AutomationVersions")
+  agentRuns        AgentRun[]
+  executions       Execution[]
+  memoryItems      MemoryItem[]
+}
+
+model WorkflowBlueprint {
+  id                String             @id @default(uuid())
+  automationSpecId  String
+  name              String
+  summary           String
+  runtimeMode       WorkflowRuntimeMode
+  inputSchema       Json?
+  outputSchema      Json?
+  validationReport  Json?
+  createdAt         DateTime           @default(now())
+  automationSpec    AutomationSpec     @relation(fields: [automationSpecId], references: [id], onDelete: Cascade)
+  nodes             WorkflowNode[]
+  edges             WorkflowEdge[]
+  versions          WorkflowVersion[]
+}
+
+model WorkflowNode {
+  id          String            @id @default(uuid())
+  blueprintId String
+  nodeKey     String
+  type        String
+  name        String
+  config      Json
+  positionX   Float             @default(0)
+  positionY   Float             @default(0)
+  blueprint   WorkflowBlueprint @relation(fields: [blueprintId], references: [id], onDelete: Cascade)
+
+  @@unique([blueprintId, nodeKey])
+}
+
+model WorkflowEdge {
+  id            String            @id @default(uuid())
+  blueprintId   String
+  edgeKey       String
+  sourceNodeKey String
+  targetNodeKey String
+  label         String?
+  condition     String?
+  blueprint     WorkflowBlueprint @relation(fields: [blueprintId], references: [id], onDelete: Cascade)
+
+  @@unique([blueprintId, edgeKey])
+}
+
+model WorkflowVersion {
+  id                 String              @id @default(uuid())
+  automationSpecId   String
+  blueprintId        String
+  rollbackFromVersionId String?
+  createdByUserId    String
+  versionNumber      Int
+  label              String
+  changelog          String?
+  runtimeMode        WorkflowRuntimeMode
+  published          Boolean             @default(false)
+  isDraft            Boolean             @default(true)
+  status             String              @default("draft")
+  snapshot           Json
+  artifactPath       String?
+  checksum           String?
+  createdAt          DateTime            @default(now())
+  automationSpec     AutomationSpec      @relation("AutomationVersions", fields: [automationSpecId], references: [id], onDelete: Cascade)
+  blueprint          WorkflowBlueprint   @relation(fields: [blueprintId], references: [id], onDelete: Cascade)
+  createdByUser      User                @relation("VersionAuthor", fields: [createdByUserId], references: [id], onDelete: Cascade)
+  currentForSpec     AutomationSpec?     @relation("CurrentVersion")
+  rollbackFromVersion WorkflowVersion?   @relation("RollbackVersions", fields: [rollbackFromVersionId], references: [id], onDelete: SetNull)
+  rolledForwardVersions WorkflowVersion[] @relation("RollbackVersions")
+  linksAsSource      AutomationLink[]    @relation("LinkSource")
+  linksAsTarget      AutomationLink[]    @relation("LinkTarget")
+  triggers           Trigger[]
+  executions         Execution[]
+  approvals          Approval[]
+  webhooks           Webhook[]
+  schedules          Schedule[]
+  exports            Export[]
+
+  @@unique([automationSpecId, versionNumber])
+}
+
+model AutomationLink {
+  id               String             @id @default(uuid())
+  workspaceId      String
+  sourceVersionId  String
+  targetVersionId  String
+  mode             AutomationLinkMode
+  config           Json?
+  active           Boolean            @default(true)
+  createdAt        DateTime           @default(now())
+  sourceVersion    WorkflowVersion    @relation("LinkSource", fields: [sourceVersionId], references: [id], onDelete: Cascade)
+  targetVersion    WorkflowVersion    @relation("LinkTarget", fields: [targetVersionId], references: [id], onDelete: Cascade)
+  workspace        Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceVersionId, targetVersionId, mode])
+}
+
+model Trigger {
+  id                String           @id @default(uuid())
+  automationVersionId String
+  type              TriggerType
+  config            Json
+  active            Boolean          @default(true)
+  createdAt         DateTime         @default(now())
+  automationVersion WorkflowVersion  @relation(fields: [automationVersionId], references: [id], onDelete: Cascade)
+}
+
+model Execution {
+  id                 String              @id @default(uuid())
+  workspaceId        String
+  projectId          String
+  automationSpecId   String
+  automationVersionId String
+  requestedByUserId  String?
+  parentExecutionId  String?
+  rootExecutionId    String?
+  status             ExecutionStatus     @default(queued)
+  dryRun             Boolean             @default(true)
+  runtimeMode        WorkflowRuntimeMode @default(native)
+  idempotencyKey     String?             @unique
+  input              Json?
+  output             Json?
+  error              Json?
+  trace              Json?
+  stepCount          Int                 @default(0)
+  estimatedCostUsd   Decimal             @default(0)
+  createdAt          DateTime            @default(now())
+  startedAt          DateTime?
+  completedAt        DateTime?
+  workspace          Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project            Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  automationSpec     AutomationSpec      @relation(fields: [automationSpecId], references: [id], onDelete: Cascade)
+  automationVersion  WorkflowVersion     @relation(fields: [automationVersionId], references: [id], onDelete: Cascade)
+  requestedByUser    User?               @relation("ExecutionRequestedBy", fields: [requestedByUserId], references: [id], onDelete: SetNull)
+  parentExecution    Execution?          @relation("ExecutionHierarchy", fields: [parentExecutionId], references: [id], onDelete: SetNull)
+  childExecutions    Execution[]         @relation("ExecutionHierarchy")
+  rootExecution      Execution?          @relation("ExecutionRoot", fields: [rootExecutionId], references: [id], onDelete: SetNull)
+  branchExecutions   Execution[]         @relation("ExecutionRoot")
+  agentRuns          AgentRun[]
+  steps              ExecutionStep[]
+  approvals          Approval[]
+  memoryItems        MemoryItem[]
+  modelUsage         ModelUsage[]
+}
+
+model ExecutionStep {
+  id            String          @id @default(uuid())
+  executionId   String
+  stepKey       String
+  nodeId        String
+  status        ExecutionStatus @default(queued)
+  summary       String
+  input         Json?
+  output        Json?
+  error         Json?
+  retryCount    Int             @default(0)
+  createdAt     DateTime        @default(now())
+  startedAt     DateTime?
+  completedAt   DateTime?
+  execution     Execution       @relation(fields: [executionId], references: [id], onDelete: Cascade)
+
+  @@unique([executionId, stepKey])
+}
+
+model Approval {
+  id                 String           @id @default(uuid())
+  workspaceId        String
+  executionId        String?
+  automationVersionId String?
+  requestedByUserId  String?
+  reviewedByUserId   String?
+  status             ApprovalStatus   @default(pending)
+  title              String
+  summary            String
+  dangerous          Boolean          @default(false)
+  actionPayload      Json
+  responsePayload    Json?
+  expiresAt          DateTime?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  workspace          Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  execution          Execution?       @relation(fields: [executionId], references: [id], onDelete: SetNull)
+  automationVersion  WorkflowVersion? @relation(fields: [automationVersionId], references: [id], onDelete: SetNull)
+  requestedByUser    User?            @relation("ApprovalRequestedBy", fields: [requestedByUserId], references: [id], onDelete: SetNull)
+  reviewedByUser     User?            @relation("ApprovalReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+}
+
+model Integration {
+  id                  String                @id @default(uuid())
+  key                 String                @unique
+  name                String
+  description         String?
+  kind                IntegrationKind
+  configSchema        Json?
+  defaultCapabilities Json?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+  instances           IntegrationInstance[]
+}
+
+model IntegrationInstance {
+  id                    String                 @id @default(uuid())
+  workspaceId           String
+  integrationId         String
+  createdByUserId       String
+  credentialId          String?
+  oauthConnectionId     String?
+  label                 String
+  baseUrl               String?
+  signInUrl             String?
+  mcpSettingsUrl        String?
+  usersSettingsUrl      String?
+  webhookBaseUrl        String?
+  authMethod            IntegrationAuthMethod
+  status                IntegrationStatus     @default(disconnected)
+  capabilityFlags       Json?
+  lastHealthCheckAt     DateTime?
+  lastHealthCheckResult Json?
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  workspace             Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  integration           Integration           @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+  createdByUser         User                  @relation(fields: [createdByUserId], references: [id], onDelete: Cascade)
+  credential            IntegrationCredential? @relation(fields: [credentialId], references: [id], onDelete: SetNull)
+  oauthConnection       OAuthConnection?      @relation(fields: [oauthConnectionId], references: [id], onDelete: SetNull)
+}
+
+model IntegrationCredential {
+  id                  String                @id @default(uuid())
+  workspaceId         String
+  label               String
+  ciphertext          String
+  metadata            Json?
+  secretMetadataId    String?
+  lastValidatedAt     DateTime?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+  workspace           Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  secretMetadata      SecretMetadata?       @relation(fields: [secretMetadataId], references: [id], onDelete: SetNull)
+  integrationInstances IntegrationInstance[]
+}
+
+model OAuthConnection {
+  id                    String                @id @default(uuid())
+  workspaceId           String
+  connectedByUserId     String
+  provider              String
+  status                IntegrationStatus     @default(disconnected)
+  accessTokenCiphertext String
+  refreshTokenCiphertext String?
+  scope                 String?
+  expiresAt             DateTime?
+  metadata              Json?
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  workspace             Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  connectedByUser       User                  @relation(fields: [connectedByUserId], references: [id], onDelete: Cascade)
+  integrationInstances  IntegrationInstance[]
+}
+
+model SecretMetadata {
+  id             String                  @id @default(uuid())
+  workspaceId    String
+  ownerUserId    String?
+  label          String
+  handle         String                  @unique
+  secretType     String
+  purpose        String?
+  lastUsedAt     DateTime?
+  metadata       Json?
+  createdAt      DateTime                @default(now())
+  workspace      Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  credentials    IntegrationCredential[]
+}
+
+model MemoryItem {
+  id               String         @id @default(uuid())
+  workspaceId      String
+  projectId        String?
+  automationSpecId String?
+  executionId      String?
+  scope            String
+  itemKey          String
+  value            Json
+  summary          String?
+  createdByAgent   String?
+  createdAt        DateTime       @default(now())
+  workspace        Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project          Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  automationSpec   AutomationSpec? @relation(fields: [automationSpecId], references: [id], onDelete: SetNull)
+  execution        Execution?     @relation(fields: [executionId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, scope, itemKey])
+}
+
+model AuditLog {
+  id         String    @id @default(uuid())
+  workspaceId String
+  userId     String?
+  action     String
+  entityType String
+  entityId   String
+  summary    String
+  metadata   Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+  workspace  Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user       User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+}
+
+model ModelUsage {
+  id               String    @id @default(uuid())
+  workspaceId      String
+  agentRunId       String?
+  executionId      String?
+  provider         String
+  model            String
+  promptTokens     Int       @default(0)
+  completionTokens Int       @default(0)
+  cachedTokens     Int       @default(0)
+  totalTokens      Int       @default(0)
+  estimatedCostUsd Decimal   @default(0)
+  fallbackDepth    Int       @default(0)
+  success          Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  workspace        Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  agentRun         AgentRun? @relation(fields: [agentRunId], references: [id], onDelete: SetNull)
+  execution        Execution? @relation(fields: [executionId], references: [id], onDelete: SetNull)
+}
+
+model Notification {
+  id             String              @id @default(uuid())
+  workspaceId    String
+  userId         String?
+  channel        NotificationChannel
+  title          String
+  body           String
+  status         String              @default("pending")
+  deliveryTarget String?
+  metadata       Json?
+  createdAt      DateTime            @default(now())
+  workspace      Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user           User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+}
+
+model Webhook {
+  id                 String          @id @default(uuid())
+  workspaceId        String
+  automationVersionId String?
+  createdByUserId    String?
+  label              String
+  path               String          @unique
+  method             String          @default("POST")
+  secretCiphertext   String?
+  active             Boolean         @default(true)
+  createdAt          DateTime        @default(now())
+  workspace          Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  automationVersion  WorkflowVersion? @relation(fields: [automationVersionId], references: [id], onDelete: SetNull)
+}
+
+model Schedule {
+  id                 String          @id @default(uuid())
+  workspaceId        String
+  automationVersionId String
+  createdByUserId    String?
+  cron               String
+  timezone           String          @default("UTC")
+  active             Boolean         @default(true)
+  nextRunAt          DateTime?
+  createdAt          DateTime        @default(now())
+  workspace          Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  automationVersion  WorkflowVersion @relation(fields: [automationVersionId], references: [id], onDelete: Cascade)
+  createdByUser      User?           @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+}
+
+model Export {
+  id                 String          @id @default(uuid())
+  workspaceId        String
+  automationVersionId String
+  createdByUserId    String?
+  format             ExportFormat
+  storagePath        String
+  checksum           String?
+  metadata           Json?
+  createdAt          DateTime        @default(now())
+  workspace          Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  automationVersion  WorkflowVersion @relation(fields: [automationVersionId], references: [id], onDelete: Cascade)
+  createdByUser      User?           @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+}

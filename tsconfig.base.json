@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "resolveJsonModule": true,
+    "allowSyntheticDefaultImports": true,
+    "esModuleInterop": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "baseUrl": ".",
+    "paths": {
+      "@automation-platform/shared/*": ["packages/shared/src/*"],
+      "@automation-platform/db/*": ["packages/db/src/*"],
+      "@automation-platform/agents/*": ["packages/agents/src/*"],
+      "@automation-platform/workflow-engine/*": ["packages/workflow-engine/src/*"],
+      "@automation-platform/mcp/*": ["packages/mcp/src/*"],
+      "@automation-platform/integrations/*": ["packages/integrations/src/*"]
+    }
+  }
+}
+

@@ -1,0 +1,193 @@
+name: digitalocean-automation-platform
+region: nyc
+services:
+  - name: web
+    dockerfile_path: apps/web/Dockerfile
+    source_dir: /
+    http_port: 3000
+    instance_count: 1
+    instance_size_slug: basic-xs
+    routes:
+      - path: /
+    envs:
+      - key: NEXT_PUBLIC_API_BASE_URL
+        scope: RUN_TIME
+        value: ${api.INTERNAL_URL}
+    health_check:
+      http_path: /
+      initial_delay_seconds: 15
+      period_seconds: 15
+      timeout_seconds: 5
+      success_threshold: 1
+      failure_threshold: 3
+
+  - name: api
+    dockerfile_path: apps/api/Dockerfile
+    source_dir: /
+    http_port: 4000
+    instance_count: 1
+    instance_size_slug: basic-s
+    routes:
+      - path: /api
+        preserve_path_prefix: true
+    envs:
+      - key: NODE_ENV
+        scope: RUN_TIME
+        value: production
+      - key: APP_ORIGIN
+        scope: RUN_TIME
+        value: ${APP_URL}
+      - key: INTERNAL_WEB_BASE_URL
+        scope: RUN_TIME
+        value: ${web.INTERNAL_URL}
+      - key: DATABASE_URL
+        scope: RUN_TIME
+        type: SECRET
+        value: ${DATABASE_URL}
+      - key: REDIS_URL
+        scope: RUN_TIME
+        value: ${REDIS_URL}
+      - key: OPENROUTER_API_KEY
+        scope: RUN_TIME
+        type: SECRET
+        value: ${OPENROUTER_API_KEY}
+      - key: OPENROUTER_BASE_URL
+        scope: RUN_TIME
+        value: https://openrouter.ai/api/v1
+      - key: SESSION_SECRET
+        scope: RUN_TIME
+        type: SECRET
+        value: ${SESSION_SECRET}
+      - key: SECRET_ENCRYPTION_KEY
+        scope: RUN_TIME
+        type: SECRET
+        value: ${SECRET_ENCRYPTION_KEY}
+      - key: STORAGE_BUCKET
+        scope: RUN_TIME
+        value: ${STORAGE_BUCKET}
+      - key: STORAGE_REGION
+        scope: RUN_TIME
+        value: ${STORAGE_REGION}
+      - key: STORAGE_ENDPOINT
+        scope: RUN_TIME
+        value: ${STORAGE_ENDPOINT}
+      - key: STORAGE_ACCESS_KEY_ID
+        scope: RUN_TIME
+        type: SECRET
+        value: ${STORAGE_ACCESS_KEY_ID}
+      - key: STORAGE_SECRET_ACCESS_KEY
+        scope: RUN_TIME
+        type: SECRET
+        value: ${STORAGE_SECRET_ACCESS_KEY}
+      - key: OUTBOUND_HTTP_ALLOWLIST
+        scope: RUN_TIME
+        value: ${OUTBOUND_HTTP_ALLOWLIST}
+      - key: DEFAULT_AGENT_BUDGET_USD
+        scope: RUN_TIME
+        value: "0.25"
+    health_check:
+      http_path: /health/live
+      initial_delay_seconds: 20
+      period_seconds: 10
+      timeout_seconds: 5
+      success_threshold: 1
+      failure_threshold: 3
+
+workers:
+  - name: worker
+    dockerfile_path: apps/worker/Dockerfile
+    source_dir: /
+    instance_count: 1
+    instance_size_slug: basic-s
+    envs:
+      - key: NODE_ENV
+        scope: RUN_TIME
+        value: production
+      - key: DATABASE_URL
+        scope: RUN_TIME
+        type: SECRET
+        value: ${DATABASE_URL}
+      - key: REDIS_URL
+        scope: RUN_TIME
+        value: ${REDIS_URL}
+      - key: OPENROUTER_API_KEY
+        scope: RUN_TIME
+        type: SECRET
+        value: ${OPENROUTER_API_KEY}
+      - key: OPENROUTER_BASE_URL
+        scope: RUN_TIME
+        value: https://openrouter.ai/api/v1
+      - key: SESSION_SECRET
+        scope: RUN_TIME
+        type: SECRET
+        value: ${SESSION_SECRET}
+      - key: SECRET_ENCRYPTION_KEY
+        scope: RUN_TIME
+        type: SECRET
+        value: ${SECRET_ENCRYPTION_KEY}
+      - key: STORAGE_BUCKET
+        scope: RUN_TIME
+        value: ${STORAGE_BUCKET}
+      - key: STORAGE_REGION
+        scope: RUN_TIME
+        value: ${STORAGE_REGION}
+      - key: STORAGE_ENDPOINT
+        scope: RUN_TIME
+        value: ${STORAGE_ENDPOINT}
+      - key: STORAGE_ACCESS_KEY_ID
+        scope: RUN_TIME
+        type: SECRET
+        value: ${STORAGE_ACCESS_KEY_ID}
+      - key: STORAGE_SECRET_ACCESS_KEY
+        scope: RUN_TIME
+        type: SECRET
+        value: ${STORAGE_SECRET_ACCESS_KEY}
+      - key: OUTBOUND_HTTP_ALLOWLIST
+        scope: RUN_TIME
+        value: ${OUTBOUND_HTTP_ALLOWLIST}
+      - key: WORKER_CONCURRENCY
+        scope: RUN_TIME
+        value: "5"
+
+jobs:
+  - name: maintenance
+    dockerfile_path: apps/worker/Dockerfile
+    source_dir: /
+    kind: PRE_DEPLOY
+    run_command: npm run maintenance --workspace @automation-platform/worker
+    envs:
+      - key: NODE_ENV
+        scope: RUN_TIME
+        value: production
+      - key: DATABASE_URL
+        scope: RUN_TIME
+        type: SECRET
+        value: ${DATABASE_URL}
+      - key: REDIS_URL
+        scope: RUN_TIME
+        value: ${REDIS_URL}
+      - key: SESSION_SECRET
+        scope: RUN_TIME
+        type: SECRET
+        value: ${SESSION_SECRET}
+      - key: SECRET_ENCRYPTION_KEY
+        scope: RUN_TIME
+        type: SECRET
+        value: ${SECRET_ENCRYPTION_KEY}
+      - key: STORAGE_BUCKET
+        scope: RUN_TIME
+        value: ${STORAGE_BUCKET}
+      - key: STORAGE_REGION
+        scope: RUN_TIME
+        value: ${STORAGE_REGION}
+      - key: STORAGE_ENDPOINT
+        scope: RUN_TIME
+        value: ${STORAGE_ENDPOINT}
+      - key: STORAGE_ACCESS_KEY_ID
+        scope: RUN_TIME
+        type: SECRET
+        value: ${STORAGE_ACCESS_KEY_ID}
+      - key: STORAGE_SECRET_ACCESS_KEY
+        scope: RUN_TIME
+        type: SECRET
+        value: ${STORAGE_SECRET_ACCESS_KEY}

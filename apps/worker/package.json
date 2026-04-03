@@ -1,0 +1,26 @@
+{
+  "name": "@automation-platform/worker",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/worker.js",
+  "types": "./dist/worker.d.ts",
+  "scripts": {
+    "dev": "tsx watch src/worker.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/worker.js",
+    "maintenance": "tsx src/maintenance.ts"
+  },
+  "dependencies": {
+    "@automation-platform/agents": "0.1.0",
+    "@automation-platform/db": "0.1.0",
+    "@automation-platform/integrations": "0.1.0",
+    "@automation-platform/mcp": "0.1.0",
+    "@automation-platform/shared": "0.1.0",
+    "@automation-platform/workflow-engine": "0.1.0",
+    "@aws-sdk/client-s3": "^3.699.0",
+    "bullmq": "^5.34.0",
+    "ioredis": "^5.4.1",
+    "tsx": "^4.19.2",
+    "zod": "^3.23.8"
+  }
+}
